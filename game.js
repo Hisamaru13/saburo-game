@@ -98,7 +98,7 @@ const G = {
   _readyTimer: null,     // ゲストのready再送タイマー
   rankingList: null,     // 1人用ゲームオーバー時の上位5件（fetch成功時のみ）
   _memberOfMatch: true,  // フェーズ3: start受信時に自分が players に含まれていれば true
-  rankingScreen: null,   // タイトルのランキング画面データ { list, difficulty, state:"loading"|"ok"|"error" }
+  rankingScreen: null,   // タイトルのランキング画面データ { list, difficulty, state:"loading"|"ok"|"error", tab:"global"|"weekly" }
   spectating: false,     // フェーズ5: 観戦中か（入力・判定・申告を一切通さない）
 };
 
@@ -836,13 +836,14 @@ function syncBestWithServer() {
 
 // ---------- ランキング画面のfetch ----------
 function fetchRankingScreen(difficulty) {
-  G.rankingScreen = { list: null, difficulty: difficulty, state: "loading" };
+  var tab = G.rankingScreen ? G.rankingScreen.tab : "global";
+  G.rankingScreen = { list: null, difficulty: difficulty, state: "loading", tab: tab };
   fetch(SABURO_SERVER_HTTP + "/saburo/ranking?difficulty=" + difficulty)
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(data) {
-      if (G.rankingScreen && G.rankingScreen.difficulty === difficulty) {
+      if (G.rankingScreen && G.rankingScreen.difficulty === difficulty && G.rankingScreen.tab === "global") {
         if (data && (Array.isArray(data) || (data.ranking && Array.isArray(data.ranking)))) {
-          const list = Array.isArray(data) ? data : data.ranking;
+          var list = Array.isArray(data) ? data : data.ranking;
           G.rankingScreen.list = list.slice(0, 10);
           G.rankingScreen.state = "ok";
         } else {
@@ -851,19 +852,41 @@ function fetchRankingScreen(difficulty) {
       }
     })
     .catch(function() {
-      if (G.rankingScreen && G.rankingScreen.difficulty === difficulty) {
+      if (G.rankingScreen && G.rankingScreen.difficulty === difficulty && G.rankingScreen.tab === "global") {
+        G.rankingScreen.state = "error";
+      }
+    });
+}
+
+function fetchWeeklyRankingScreen() {
+  G.rankingScreen = { list: null, difficulty: G.difficulty, state: "loading", tab: "weekly" };
+  fetch(SABURO_SERVER_HTTP + "/saburo/ranking/weekly")
+    .then(function(r) { return r.ok ? r.json() : null; })
+    .then(function(data) {
+      if (G.rankingScreen && G.rankingScreen.tab === "weekly") {
+        if (data && Array.isArray(data)) {
+          G.rankingScreen.list = data.slice(0, 10);
+          G.rankingScreen.state = "ok";
+        } else {
+          G.rankingScreen.state = "error";
+        }
+      }
+    })
+    .catch(function() {
+      if (G.rankingScreen && G.rankingScreen.tab === "weekly") {
         G.rankingScreen.state = "error";
       }
     });
 }
 
 // ランキング画面を開く（タイトルの難易度に合わせてfetch）
-let rankingOpenedAt = 0;
+var rankingOpenedAt = 0;
 
 function openRanking() {
   G.mode = "ranking";
   rankingOpenedAt = performance.now();
   playUiPop(660);
+  G.rankingScreen = { list: null, difficulty: G.difficulty, state: "loading", tab: "global" };
   fetchRankingScreen(G.difficulty);
 }
 
@@ -872,6 +895,15 @@ function closeRanking() {
   G.mode = "title";
   G.rankingScreen = null;
   playUiPop(540);
+}
+
+function switchRankingTab(tab) {
+  if (!G.rankingScreen || G.rankingScreen.tab === tab) return;
+  if (tab === "weekly") {
+    fetchWeeklyRankingScreen();
+  } else {
+    fetchRankingScreen(G.difficulty);
+  }
 }
 
 // 表示用の席名。自席は「◯◯（あなた）」だと長いので、文中では「あなた」に短縮する
@@ -2031,6 +2063,18 @@ function handleTapUI(pos) {
     return true;
   }
   if (G.mode === "ranking") {
+    // タブ切替ボタンの当たり判定（RANKING_UI.tabs と共有）
+    var tabs = RANKING_UI && RANKING_UI.tabs;
+    if (tabs) {
+      if (inRect(pos, tabs[0].x, tabs[0].y, tabs[0].w, tabs[0].h)) {
+        switchRankingTab("global");
+        return true;
+      }
+      if (inRect(pos, tabs[1].x, tabs[1].y, tabs[1].w, tabs[1].h)) {
+        switchRankingTab("weekly");
+        return true;
+      }
+    }
     closeRanking();
     return true;
   }

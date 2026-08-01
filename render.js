@@ -838,7 +838,14 @@ const RANKING_UI = (function() {
   for (let i = 0; i < n; i++) {
     pills.push({ x: startX + i * (pilW + gap), y: pilY, w: pilW, h: pilH });
   }
-  return { pills: pills };
+  // 週間タブ切替ボタン（グローバル / 週間）
+  const tabW = 140, tabH = 32, tabY = 118, tabGap = 8;
+  const tabStartX = (W - (2 * tabW + tabGap)) / 2;
+  const tabs = [
+    { x: tabStartX,            y: tabY, w: tabW, h: tabH, label: "グローバル" },
+    { x: tabStartX + tabW + tabGap, y: tabY, w: tabW, h: tabH, label: "今週" },
+  ];
+  return { pills: pills, tabs: tabs };
 })();
 
 function drawRanking(G, now) {
@@ -860,11 +867,26 @@ function drawRanking(G, now) {
   ctx.textAlign = "center";
   ctx.fillStyle = "#ffd95e";
   ctx.font = F(26, 800);
-  ctx.fillText("グローバルランキング", 240, 106);
+  const titleLabel = (G.rankingScreen && G.rankingScreen.tab === "weekly") ? "週間ランキング" : "グローバルランキング";
+  ctx.fillText(titleLabel, 240, 106);
 
-  // ランキング本体（難易度ピル廃止・normal固定）
+  // タブ切替ボタン
+  const curTab = G.rankingScreen ? G.rankingScreen.tab : "global";
+  for (let ti = 0; ti < RANKING_UI.tabs.length; ti++) {
+    const tb = RANKING_UI.tabs[ti];
+    const isActive = (ti === 0 && curTab !== "weekly") || (ti === 1 && curTab === "weekly");
+    ctx.fillStyle = isActive ? "rgba(255, 217, 94, 0.25)" : "rgba(57, 64, 92, 0.55)";
+    rrect(tb.x, tb.y, tb.w, tb.h, tb.h / 2);
+    ctx.fill();
+    ctx.fillStyle = isActive ? "#ffd95e" : "#9aa3c0";
+    ctx.font = F(14, 800);
+    ctx.textAlign = "center";
+    ctx.fillText(tb.label, tb.x + tb.w / 2, tb.y + 21);
+  }
+
+  // ランキング本体
   const rs = G.rankingScreen;
-  const listY = 138;
+  const listY = 164;
   if (!rs || rs.state === "loading") {
     ctx.fillStyle = "#9aa3c0";
     ctx.font = F(16);
