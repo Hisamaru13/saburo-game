@@ -835,47 +835,48 @@ function syncBestWithServer() {
 }
 
 // ---------- ランキング画面のfetch ----------
+// 連番で最新リクエストだけを反映する（連打切替で古い応答が勝つ・取り違えで
+// loadingのまま固まる、を防ぐ。タブ名や難易度の文字列比較には頼らない）
+var rankingReqSeq = 0;
+
 function fetchRankingScreen(difficulty) {
-  var tab = G.rankingScreen ? G.rankingScreen.tab : "global";
-  G.rankingScreen = { list: null, difficulty: difficulty, state: "loading", tab: tab };
+  var reqId = ++rankingReqSeq;
+  G.rankingScreen = { list: null, difficulty: difficulty, state: "loading", tab: "global" };
   fetch(SABURO_SERVER_HTTP + "/saburo/ranking?difficulty=" + difficulty)
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(data) {
-      if (G.rankingScreen && G.rankingScreen.difficulty === difficulty && G.rankingScreen.tab === "global") {
-        if (data && (Array.isArray(data) || (data.ranking && Array.isArray(data.ranking)))) {
-          var list = Array.isArray(data) ? data : data.ranking;
-          G.rankingScreen.list = list.slice(0, 10);
-          G.rankingScreen.state = "ok";
-        } else {
-          G.rankingScreen.state = "error";
-        }
+      if (reqId !== rankingReqSeq || !G.rankingScreen) return; // 画面が閉じた/新しい要求が出た
+      if (data && (Array.isArray(data) || (data.ranking && Array.isArray(data.ranking)))) {
+        var list = Array.isArray(data) ? data : data.ranking;
+        G.rankingScreen.list = list.slice(0, 10);
+        G.rankingScreen.state = "ok";
+      } else {
+        G.rankingScreen.state = "error";
       }
     })
     .catch(function() {
-      if (G.rankingScreen && G.rankingScreen.difficulty === difficulty && G.rankingScreen.tab === "global") {
-        G.rankingScreen.state = "error";
-      }
+      if (reqId !== rankingReqSeq || !G.rankingScreen) return;
+      G.rankingScreen.state = "error";
     });
 }
 
 function fetchWeeklyRankingScreen() {
+  var reqId = ++rankingReqSeq;
   G.rankingScreen = { list: null, difficulty: G.difficulty, state: "loading", tab: "weekly" };
   fetch(SABURO_SERVER_HTTP + "/saburo/ranking/weekly")
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(data) {
-      if (G.rankingScreen && G.rankingScreen.tab === "weekly") {
-        if (data && Array.isArray(data)) {
-          G.rankingScreen.list = data.slice(0, 10);
-          G.rankingScreen.state = "ok";
-        } else {
-          G.rankingScreen.state = "error";
-        }
+      if (reqId !== rankingReqSeq || !G.rankingScreen) return;
+      if (data && Array.isArray(data)) {
+        G.rankingScreen.list = data.slice(0, 10);
+        G.rankingScreen.state = "ok";
+      } else {
+        G.rankingScreen.state = "error";
       }
     })
     .catch(function() {
-      if (G.rankingScreen && G.rankingScreen.tab === "weekly") {
-        G.rankingScreen.state = "error";
-      }
+      if (reqId !== rankingReqSeq || !G.rankingScreen) return;
+      G.rankingScreen.state = "error";
     });
 }
 
@@ -886,8 +887,7 @@ function openRanking() {
   G.mode = "ranking";
   rankingOpenedAt = performance.now();
   playUiPop(660);
-  G.rankingScreen = { list: null, difficulty: G.difficulty, state: "loading", tab: "global" };
-  fetchRankingScreen(G.difficulty);
+  fetchRankingScreen(G.difficulty); // 状態の初期化はfetch側で行う
 }
 
 function closeRanking() {
